@@ -99,7 +99,7 @@ class ChatServer {
       username,
       room: 'Global',
       timestamp: Date.now()
-    });
+    }, username); //
 
     console.log(`User ${username} connected and joined Global room`);
   }
@@ -143,7 +143,7 @@ class ChatServer {
       username,
       room,
       timestamp: Date.now()
-    });
+    }, username);
 
     this.sendToUser(ws, {
       type: 'joinedRoom',
@@ -175,7 +175,7 @@ class ChatServer {
       username,
       room,
       timestamp: Date.now()
-    });
+    }, username); 
 
     this.sendToUser(ws, {
       type: 'leftRoom',
@@ -199,16 +199,13 @@ class ChatServer {
       return;
     }
 
-    const chatId = Date.now(); // UTC milliseconds
-
     this.broadcast(room, {
       type: 'newMessage',
-      chatId,
       username,
       room,
       message,
       replyTo: replyTo || null,
-      timestamp: chatId
+      timestamp: Date.now()
     });
 
     console.log(`Message sent by ${username} in ${room}: ${message}`);
@@ -227,26 +224,23 @@ class ChatServer {
       return;
     }
 
-    const chatId = Date.now();
-
     this.broadcast(room, {
       type: 'newMessage',
-      chatId,
       username,
       room,
       message,
       replyTo,
-      timestamp: chatId
+      timestamp: Date.now()
     });
 
     console.log(`Reply sent by ${username} in ${room} to ${replyTo}: ${message}`);
   }
 
   handleReactMessage(ws, username, data) {
-    const { room, chatId, emoji } = data;
+    const { room, target, emoji } = data;
 
-    if (!room || !chatId || !emoji) {
-      this.sendError(ws, 'Room, chatId, and emoji required');
+    if (!room || !target || !emoji) {
+      this.sendError(ws, 'Room, target, and emoji required');
       return;
     }
 
@@ -257,14 +251,14 @@ class ChatServer {
 
     this.broadcast(room, {
       type: 'messageReaction',
-      chatId,
+      target,
       username,
       room,
       emoji,
       timestamp: Date.now()
     });
 
-    console.log(`Reaction ${emoji} added by ${username} to message ${chatId} in ${room}`);
+    console.log(`Reaction ${emoji} added by ${username} to message ${target} in ${room}`);
   }
 
   handleTyping(ws, username, data) {
@@ -280,13 +274,13 @@ class ChatServer {
       return;
     }
 
-    this.broadcastExcept(room, username, {
+    this.broadcast(room, {
       type: 'userTyping',
       username,
       room,
       isTyping: !!isTyping,
       timestamp: Date.now()
-    });
+    }, username); 
   }
 
   handleKickUser(ws, username, data) {
@@ -435,7 +429,7 @@ class ChatServer {
         username,
         room,
         timestamp: Date.now()
-      });
+      }, username); // 👈 exclude self
     });
 
     // Clean up
@@ -492,12 +486,15 @@ class ChatServer {
     return null;
   }
 
-  broadcast(room, message) {
+  broadcast(room, message, excludeUsername = null) {
     const roomUsers = this.rooms.get(room);
     if (!roomUsers) return;
-
+  
     for (const [ws, clientInfo] of this.clients.entries()) {
-      if (roomUsers.has(clientInfo.username)) {
+      const isInRoom = roomUsers.has(clientInfo.username);
+      const isExcluded = clientInfo.username === excludeUsername;
+  
+      if (isInRoom && !isExcluded) {
         this.sendToUser(ws, message);
       }
     }
